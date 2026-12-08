@@ -60,8 +60,8 @@ func newAPI(cfg Config, authHost, apiHost string) *api {
 	}
 }
 
-// apiError is a well-formed refusal from Arlo, as opposed to a transport
-// failure.
+// apiError is an answer from Arlo other than a success, as opposed to a
+// transport failure: a refusal, or a 5xx during an outage (see isRefusal).
 type apiError struct {
 	path    string
 	status  int

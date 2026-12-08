@@ -55,12 +55,13 @@ func (a *api) login(ctx context.Context) (streamAccess, error) {
 
 	if expires := time.Unix(a.sess.Expires, 0); a.sess.Token != "" && time.Until(expires) > renewBefore {
 		err := a.validate(ctx)
-		var refused *apiError
 		switch {
 		case err == nil:
 			a.log.Info("arlo: saved token still valid", "expires", expires)
 			return a.startSession(ctx)
-		case !errors.As(err, &refused):
+		case !isRefusal(err):
+			// An outage: authenticating now would spend a rate-limited
+			// attempt, and the saved token may still be good after it.
 			return streamAccess{}, fmt.Errorf("arlo: validate saved token: %w", err)
 		}
 		a.log.Info("arlo: saved token refused, authenticating", "err", err)
@@ -113,8 +114,7 @@ func (a *api) authenticate(ctx context.Context) error {
 		"language":  "en",
 		"EnvSource": "prod",
 	})
-	var refused *apiError
-	if errors.As(err, &refused) {
+	if isRefusal(err) {
 		return fmt.Errorf("%w: %w", errAuthRefused, err)
 	}
 	if err != nil {
@@ -156,6 +156,13 @@ func (a *api) authenticate(ctx context.Context) error {
 		return fmt.Errorf("write session: %w", err)
 	}
 	return nil
+}
+
+// isRefusal reports whether err is Arlo turning a request down. A 5xx, from
+// Arlo or from Cloudflare in front of it, is an outage instead: transient.
+func isRefusal(err error) bool {
+	var e *apiError
+	return errors.As(err, &e) && e.status < http.StatusInternalServerError
 }
 
 // errUntrusted is getFactorId's error for a browser Arlo does not trust.

@@ -223,6 +223,28 @@ func TestRunWaitsOutRefusedAuth(t *testing.T) {
 	})
 }
 
+// A 5xx from /api/auth, Cloudflare timing out on Arlo, is an outage: the
+// usual backoff, not the hour a refusal waits.
+func TestRunRetriesAuthOutage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := newFakeArlo(t)
+		r := startRun(t, fake, withCode)
+		r.expect("connect", connected...)
+		fake.set(func(f *fakeArlo) { f.issued, f.down = "void", "/api/auth" })
+		time.Sleep(time.Minute)
+		r.expect("401 ping", "down")
+		fake.takeCalls()
+
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		fake.expectCalls("outage", "/api/validateAccessToken", "OPTIONS /api/auth", "/api/auth")
+		fake.set(func(f *fakeArlo) { f.down = "" })
+		time.Sleep(2 * time.Minute) // the backoff, doubled once
+		r.expect("reconnect", connected...)
+		fake.expectCalls("reconnect", slices.Concat(reLogin, connectCalls)...)
+	})
+}
+
 func TestRunNeedsCode(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := startRun(t, newFakeArlo(t), nil)

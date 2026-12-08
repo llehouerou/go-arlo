@@ -27,8 +27,9 @@ type fakeArlo struct {
 	// issued is the last token handed out; "" validates nothing.
 	issued   string
 	tokens   int
-	refuse   bool // /api/auth answers 401
-	mfaDown  bool // the trust check fails as in Arlo's identity outages
+	refuse   bool   // /api/auth answers 401
+	mfaDown  bool   // the trust check fails as in Arlo's identity outages
+	down     string // an /api/ path answering Cloudflare's 504, as in Arlo outages
 	deviceID string
 	// trust is the only browser_trust value accepted; Arlo rotates it on
 	// every trusted startAuth.
@@ -90,6 +91,11 @@ func (f *fakeArlo) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// A second short of two hours: renewals do not tie with a ping.
 	expires := time.Now().Add(2*time.Hour - time.Second).Unix()
 
+	if r.URL.Path == f.down {
+		w.WriteHeader(http.StatusGatewayTimeout)
+		_, _ = w.Write([]byte("<html><head><title>504 Gateway Time-out</title></head><body>cloudflare</body></html>"))
+		return
+	}
 	switch r.URL.Path {
 	case "/api/auth":
 		if f.refuse {

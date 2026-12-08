@@ -2,6 +2,7 @@ package arlo
 
 import (
 	"context"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -95,10 +96,24 @@ func TestLogin(t *testing.T) {
 		t.Errorf("code asked %d times", codes)
 	}
 
+	// Arlo down: a 5xx is no refusal. A saved token Arlo cannot check is
+	// kept, with no auth attempt.
+	fake.down = "/api/validateAccessToken"
+	if err := login(); err == nil || errors.Is(err, errAuthRefused) {
+		t.Fatalf("validate down: %v", err)
+	}
+	expect("validate down", "/api/validateAccessToken")
+	fake.issued, fake.down = "expired", "/api/auth"
+	if err := login(); err == nil || errors.Is(err, errAuthRefused) {
+		t.Fatalf("auth down: %v", err)
+	}
+	expect("auth down", "/api/validateAccessToken", "OPTIONS /api/auth", "/api/auth")
+	fake.down = ""
+
 	// Refused auth: exactly one attempt, then an error.
 	fake.issued, fake.refuse = "expired", true
-	if err := login(); err == nil {
-		t.Fatal("login succeeded against a refusing server")
+	if err := login(); !errors.Is(err, errAuthRefused) {
+		t.Fatalf("refused: %v", err)
 	}
 	expect("refused", "/api/validateAccessToken", "OPTIONS /api/auth", "/api/auth")
 }
