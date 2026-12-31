@@ -35,10 +35,13 @@ type fakeArlo struct {
 	// every trusted startAuth.
 	trust      int
 	pingStatus int // HTTP status of base pings; 0 is 200
-	mode       Mode
-	revision   int64
-	stream     *fakeStream // the open Event stream connection, if any
-	topics     []string    // subscribed by the last dial
+	// siren is how B answers siren commands: "" accepts, "refuse" refuses,
+	// "silent" does not answer.
+	siren    string
+	mode     Mode
+	revision int64
+	stream   *fakeStream // the open Event stream connection, if any
+	topics   []string    // subscribed by the last dial
 }
 
 type fakeStream struct {
@@ -215,6 +218,18 @@ func (f *fakeArlo) serveAPI(w http.ResponseWriter, r *http.Request, body map[str
 				f.t.Errorf("camera on/off %v", body)
 			}
 			f.push(fmt.Sprintf(`{"action":"is","from":"B","properties":{"privacyActive":%v},"resource":"cameras/C1"}`, privacy))
+		case "siren":
+			relayed("siren")
+			props, _ := json.Marshal(body["properties"])
+			if body["action"] != "set" || body["publishResponse"] != true {
+				f.t.Errorf("siren %v", body)
+			}
+			switch f.siren {
+			case "": // pyaarlo's base.py reads sirenState from the answer
+				f.push(fmt.Sprintf(`{"action":"is","from":"B","to":"U1_web","transId":%q,"resource":"siren","properties":%s}`, body["transId"], props))
+			case "refuse":
+				f.push(fmt.Sprintf(`{"action":"error","from":"B","to":"U1_web","transId":%q,"resource":"siren","error":{"code":1}}`, body["transId"]))
+			}
 		default:
 			f.t.Errorf("notify %v", body)
 		}

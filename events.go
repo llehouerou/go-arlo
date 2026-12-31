@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-// Event is what Run reports. DeviceState, Motion and ModeChanged report
-// states, which may repeat: a base station sends its packets once per client
-// subscribed to it, such as an open Arlo app of any account sharing it.
+// Event is what Run reports. DeviceState, Motion, ModeChanged and Siren
+// report states, which may repeat: a base station sends its packets once per
+// client subscribed to it, such as an open Arlo app of any account sharing it.
 type Event interface{ isEvent() }
 
 // Connection reports whether the client follows Arlo's event stream. The
@@ -98,6 +98,7 @@ func (c *Client) follow(ctx context.Context, emit func(Event)) error {
 	if err != nil {
 		return fmt.Errorf("arlo: %w", err)
 	}
+	defer st.end()
 	emitAll := func(es []Event) {
 		for _, e := range es {
 			emit(e)

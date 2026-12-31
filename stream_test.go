@@ -83,6 +83,12 @@ func TestStreamReceived(t *testing.T) {
 		{"camera on in get devices", `{"action":"is","resource":"devices","from":"B","devices":{"C1":{"properties":{"privacyActive":"False"}}}}`,
 			[]string{"state C1 connected=- battery=- on=true"}},
 		{"snapshot started", `{"action":"is","from":"B","properties":{"activityState":"fullFrameSnapshot"},"resource":"cameras/C1"}`, nil},
+		// sirenState as pyaarlo's base.py reads it; not yet seen live.
+		{"siren", `{"action":"is","from":"B","properties":{"sirenState":"on","duration":30,"volume":3,"pattern":"alarm"},"resource":"siren"}`,
+			[]string{"siren B true"}},
+		{"siren without state", `{"action":"is","from":"B","properties":{},"resource":"siren"}`, nil},
+		{"siren in get devices", `{"action":"is","resource":"devices","from":"B","devices":{"B":{"properties":{"sirenState":"off"}}}}`,
+			[]string{"siren B false"}},
 	}
 	for _, tc := range cases {
 		es, err := testStream(t).received([]byte(tc.raw))
@@ -141,6 +147,8 @@ func describe(e Event) string {
 		return s
 	case SnapshotReady:
 		return fmt.Sprintf("snapshot %s %s", e.ID, e.URL)
+	case Siren:
+		return fmt.Sprintf("siren %s %v", e.ID, e.On)
 	case RecordingAdded:
 		return fmt.Sprintf("recording %s %d %s %s %s", e.CameraID, e.Created.UnixMilli(), e.ContentType, e.URL, e.ThumbnailURL)
 	}

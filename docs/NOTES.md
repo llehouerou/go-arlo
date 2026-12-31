@@ -12,8 +12,10 @@ Assistant; the library itself knows nothing of Oiko.
 - Nice to have: motion per camera.
 - Media: recordings library, latest pictures, snapshot on demand, live
   stream URL.
-- Out: sirens, base station modes, custom (UUID) location modes — an active
-  custom mode is reported raw.
+- Base siren: on for a bounded duration, off, and its state as the base
+  reports it.
+- Out: base station modes, custom (UUID) location modes — an active custom
+  mode is reported raw.
 
 ## Decisions
 
@@ -27,7 +29,7 @@ Assistant; the library itself knows nothing of Oiko.
 | 2FA code | injected `func(ctx, since time.Time) (string, error)`; IMAP (newest `do_not_reply@arlo.com` mail after `since`) and stdin (CLI) implementations |
 | Session | JSON file at a caller-given path, 0600, atomic write: user device id, browser auth code, cookies, token, expiry |
 | API | `Client.Run(ctx, func(Event)) error` blocks and owns login, MQTT and reconnects; commands are methods (`SetMode`) on the session `Run` holds |
-| Events | concrete types: `Connection`, `Devices`, `DeviceState` (serial, connected, battery), `Motion`, `ModeChanged` |
+| Events | concrete types: `Connection`, `Devices`, `DeviceState` (serial, connected, battery), `Motion`, `ModeChanged`, `Siren` |
 | Request budget | the tests pin the requests to Arlo each operation costs (`fakeArlo.expectCalls`); raising one needs its reason in these notes first |
 | Production host | session at `/var/lib/oiko/arlo-session.json`; secrets from sops-nix via systemd `LoadCredential` (done in Oiko/infrastructure, not here) |
 
@@ -386,11 +388,27 @@ flood/spotlights (no such hardware here).
    (`idle`, `alertStreamActive`, `userStreamActive`), `audioDetected` (a
    second trigger), `privacyActive` / `cameraOff`, `swVersion` /
    `updateAvailable` (base too). Only `DeviceState` needs more fields.
-2. **Base siren** (`base.py` `siren_on(duration, volume)`, `siren_off`):
-   notify `{action: set, resource: siren, publishResponse: true,
-   properties: {sirenState: on|off, duration, volume (1-8), pattern:
-   alarm}}`. The VMB4000 has one (pyaarlo: models `VMB400*`, `VMB450*`).
-   Makes a real alarm out of other sensors.
+2. ~~**Base siren**~~: in code 2026-12-31, `SirenOn(ctx, baseID, d,
+   volume)`, `SirenOff` and the `Siren` event (`base.py` `siren_on`,
+   `siren_off`): notify `{action: set, resource: siren, publishResponse:
+   true, properties: {sirenState: on|off, duration (s), volume (1-8),
+   pattern: alarm}}`, the off with `sirenState` alone. The VMB4000 has one
+   (pyaarlo: models `VMB400*`, `VMB450*`); the device list shows it as a
+   `siren` pseudo device (`VMB4000-siren`), with `userRole` `ADMIN` for the
+   granted-access account. Unlike the other commands, these return once
+   the base answers on the Event stream (the packet echoing the request's
+   `transId`): accepted if `action` is `is` without `error`, else refused;
+   the wait fails when the connection ends. The duration is required, at
+   most 5 min (pyaarlo's default): the stop goes through the cloud, so the
+   duration alone stops the siren when the network is down. `Siren` comes
+   from `siren` packets with `sirenState` (pyaarlo reads them), and from a
+   `sirenState` in the base's entry of `get devices`, absent from the
+   captures so far. Not yet run on the real base; `arlo siren <base id> on
+   -duration 5s -volume 1` must check: whether a granted-access account may
+   sound it, the answer's shape (`action`, `transId`, `sirenState`) and the
+   shape of a refusal, what the base publishes when the duration ends (no
+   `Siren` off may come), whether `get devices` or the subscription answer
+   then carry `sirenState`, and the actual duration and volume bounds.
 3. ~~**New recording events**~~: done 2026-10-06, `RecordingAdded` (see
    "New recordings").
 4. ~~**Camera on/off**~~: in code 2026-10-06, `SetCameraOn` and

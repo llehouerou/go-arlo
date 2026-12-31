@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -376,6 +377,73 @@ func TestRunCommands(t *testing.T) {
 		if err := <-cmd; err != ErrNotRunning {
 			t.Errorf("snapshot after Run stopped: %v", err)
 		}
+	})
+}
+
+// A siren command succeeds once the base accepts it, as it answers on the
+// Event stream, not once Arlo relays it.
+func TestRunSiren(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := newFakeArlo(t)
+		r := startRun(t, fake, withCode)
+		r.expect("connect", connected...)
+		fake.takeCalls()
+		ctx := t.Context()
+
+		if err := r.c.SirenOn(ctx, "B", 30*time.Second, 3); err != nil {
+			t.Fatal(err)
+		}
+		r.expect("siren on", "siren B true")
+		fake.expectCalls("siren on", notifyPath)
+		if err := r.c.SirenOff(ctx, "B"); err != nil {
+			t.Fatal(err)
+		}
+		r.expect("siren off", "siren B false")
+		fake.expectCalls("siren off", notifyPath)
+
+		// Out of bounds or not a base: no request.
+		for _, tc := range []struct {
+			id     string
+			d      time.Duration
+			volume int
+			want   string
+		}{
+			{"B", 0, 3, "arlo: siren on: duration 0s not in 1s-5m0s"},
+			{"B", 500 * time.Millisecond, 3, "arlo: siren on: duration 500ms not in 1s-5m0s"},
+			{"B", 5*time.Minute + time.Second, 3, "arlo: siren on: duration 5m1s not in 1s-5m0s"},
+			{"B", time.Minute, 0, "arlo: siren on: volume 0 not in 1-8"},
+			{"B", time.Minute, 9, "arlo: siren on: volume 9 not in 1-8"},
+			{"C1", time.Minute, 3, "arlo: siren on: no base station C1"},
+		} {
+			if err := r.c.SirenOn(ctx, tc.id, tc.d, tc.volume); err == nil || err.Error() != tc.want {
+				t.Errorf("siren on %s %v %d: %v", tc.id, tc.d, tc.volume, err)
+			}
+		}
+		fake.expectCalls("siren out of bounds")
+
+		fake.set(func(f *fakeArlo) { f.siren = "refuse" })
+		if err := r.c.SirenOn(ctx, "B", time.Minute, 8); err == nil || !strings.Contains(err.Error(), "arlo: siren on: base station refused: ") {
+			t.Errorf("siren refused: %v", err)
+		}
+		r.expect("siren refused")
+		fake.expectCalls("siren refused", notifyPath)
+
+		// No answer: the command waits until the connection ends.
+		fake.set(func(f *fakeArlo) { f.siren = "silent" })
+		cmd := make(chan error, 1)
+		go func() { cmd <- r.c.SirenOff(ctx, "B") }()
+		synctest.Wait()
+		select {
+		case err := <-cmd:
+			t.Fatalf("siren off without an answer: %v", err)
+		default:
+		}
+		fake.drop()
+		if err := <-cmd; !errors.Is(err, errNoAnswer) {
+			t.Errorf("siren off, connection lost: %v", err)
+		}
+		r.expect("drop", "down")
+		fake.expectCalls("siren silent", notifyPath)
 	})
 }
 

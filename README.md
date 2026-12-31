@@ -7,7 +7,8 @@ mode. The protocol was observed on Arlo's servers and cross-checked against
 
 Scope is deliberately small: device connectivity, battery, motion, the
 location's alarm mode, the recordings library, the cameras' latest pictures,
-snapshots on demand, live stream URLs and turning cameras on or off. Tested
+snapshots on demand, live stream URLs, turning cameras on or off and the base
+station's siren. Tested
 with a VMB4000 base station and Arlo Pro 2 cameras on an account using
 location (V3) modes, from a granted-access account.
 
@@ -31,6 +32,7 @@ go func() {
 		case arlo.ModeChanged: // the location's mode
 		case arlo.SnapshotReady: // a camera's new snapshot, whoever asked
 		case arlo.RecordingAdded: // a new recording in the library, with its URLs
+		case arlo.Siren:         // a base's siren sounding or not, as the base announces it
 		}
 	})
 	// err: ctx ended, or a failure retrying cannot fix
@@ -42,6 +44,8 @@ err := c.Snapshot(ctx, cameraID)    // SnapshotReady follows within seconds; wak
 u, err := c.Stream(ctx, cameraID)   // rtsps:// URL; read it within ~30 s, skipping TLS verification
 li, err := c.LastImages(ctx, cameraID) // latest picture and snapshot URLs, without waking the camera
 err := c.SetCameraOn(ctx, cameraID, false) // DeviceState with On follows; off, the camera does nothing
+err := c.SirenOn(ctx, baseID, 30*time.Second, 8) // returns once the base accepted; it stops alone after 30 s
+err := c.SirenOff(ctx, baseID)
 ```
 
 `Run` blocks. It logs in, connects to Arlo's MQTT broker, pings the base
@@ -86,6 +90,8 @@ arlo library (same flags) [-days 7] [-urls]
 arlo snapshot (same flags) <camera id>
 arlo stream (same flags) [-play mpv] <camera id>
 arlo lastimage (same flags) [-o newest.jpg] <camera id>
+arlo camera (same flags) <camera id> on|off
+arlo siren (same flags) [-duration 10s] [-volume 1] <base id> on|off
 ```
 
 Without `-imap-user` the code is typed on stdin. Responses and MQTT messages

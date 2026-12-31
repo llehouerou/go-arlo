@@ -50,6 +50,8 @@ func describe(e arlo.Event) string {
 		return fmt.Sprintf("mode %s (%s) %s", e.LocationName, e.LocationID, e.Mode)
 	case arlo.SnapshotReady:
 		return fmt.Sprintf("snapshot %s %s", e.ID, e.URL)
+	case arlo.Siren:
+		return fmt.Sprintf("siren %s on=%v", e.ID, e.On)
 	case arlo.RecordingAdded:
 		return fmt.Sprintf("recording %s created %s %s", e.CameraID, e.Created.Local().Format(time.DateTime), e.ContentType)
 	}

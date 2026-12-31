@@ -10,9 +10,10 @@ import (
 )
 
 // stream is what one connection to the event stream knows: its base
-// stations, whether each answers pings, the account's Location and each
-// camera's latest pictures. It turns what the connection receives into
-// events and does no I/O. Only Run's goroutine holds it.
+// stations, whether each answers pings, the account's Location, each
+// camera's latest pictures and the requests awaiting a base's answer. It
+// turns what the connection receives into events and does no I/O. Only
+// Run's goroutine holds it.
 type stream struct {
 	bases   []device
 	topics  []string // to subscribe to, sorted
@@ -20,6 +21,7 @@ type stream struct {
 	baseUp  map[string]bool
 	loc     location
 	images  map[string]LastImages // per camera
+	answers map[string]chan error // per transId
 }
 
 // newStream reads the account's device list and picks its Location among
@@ -37,8 +39,9 @@ func newStream(userID string, devs []device, own, shared []location) (*stream, e
 			"u/" + userID + "/in/library/add",
 			"u/" + userID + "/in/library/update",
 		},
-		baseUp: map[string]bool{},
-		images: map[string]LastImages{},
+		baseUp:  map[string]bool{},
+		images:  map[string]LastImages{},
+		answers: map[string]chan error{},
 	}
 	for _, d := range devs {
 		s.topics = append(s.topics, d.Topics...)
@@ -93,8 +96,25 @@ func (s *stream) pinged(b device, err error) ([]Event, error) {
 	return []Event{DeviceState{ID: b.ID, Connected: &up}}, nil
 }
 
-// received turns an event stream message into events. errLoggedOut ends the
-// connection; other errors mean an unreadable message.
+// expect returns where the base's answer to the request transID will come:
+// nil if the base accepted it.
+func (s *stream) expect(transID string) <-chan error {
+	ch := make(chan error, 1)
+	s.answers[transID] = ch
+	return ch
+}
+
+// end fails the requests still awaiting an answer, as the connection ends.
+func (s *stream) end() {
+	for id, ch := range s.answers {
+		ch <- errNoAnswer
+		delete(s.answers, id)
+	}
+}
+
+// received turns an event stream message into events, and answers the
+// request it answers. errLoggedOut ends the connection; other errors mean an
+// unreadable message.
 func (s *stream) received(payload []byte) ([]Event, error) {
 	var msg packet
 	if err := json.Unmarshal(payload, &msg); err != nil {
@@ -102,6 +122,14 @@ func (s *stream) received(payload []byte) ([]Event, error) {
 	}
 	if msg.Action == "logout" {
 		return nil, errLoggedOut
+	}
+	if ch, ok := s.answers[msg.TransID]; ok {
+		delete(s.answers, msg.TransID)
+		if msg.Action != "is" || msg.Error != nil {
+			ch <- fmt.Errorf("base station refused: %s", snippet(payload))
+		} else {
+			ch <- nil
+		}
 	}
 	var out []Event
 	for _, e := range msg.events() {
@@ -182,6 +210,7 @@ type properties struct {
 	MotionDetected  *flexBool `json:"motionDetected"`
 	SnapshotURL     *string   `json:"presignedFullFrameSnapshotUrl"`
 	PrivacyActive   *flexBool `json:"privacyActive"`
+	SirenState      *string   `json:"sirenState"` // a base station's: on or off
 }
 
 // events are what a device's properties report: its state, and whether it
@@ -207,6 +236,9 @@ func (p properties) events(id string) []Event {
 	if p.SnapshotURL != nil {
 		out = append(out, SnapshotReady{ID: id, URL: *p.SnapshotURL})
 	}
+	if p.SirenState != nil {
+		out = append(out, Siren{ID: id, On: *p.SirenState == "on"})
+	}
 	return out
 }
 
@@ -215,6 +247,9 @@ func (p properties) events(id string) []Event {
 type packet struct {
 	Action     string          `json:"action"`
 	Resource   string          `json:"resource"`
+	From       string          `json:"from"`
+	TransID    string          `json:"transId"` // a request's, echoed by its answer
+	Error      json.RawMessage `json:"error"`
 	States     json.RawMessage `json:"states"`
 	Properties json.RawMessage `json:"properties"`
 	Devices    json.RawMessage `json:"devices"`
@@ -228,7 +263,8 @@ type packet struct {
 // station answers "get devices" with its children's full state (resource
 // "devices"), cameras push changes as they happen (resource
 // "cameras/<id>") and a mode change shows as every device's
-// "devices/<id>/states" with its activeMode. A new recording comes as a
+// "devices/<id>/states" with its activeMode. A base reports its siren as
+// resource "siren" (pyaarlo's base.py). A new recording comes as a
 // "mediaUploadNotification" with its content URL. Packets of an unexpected
 // shape yield nothing.
 func (m packet) events() []Event {
@@ -260,6 +296,12 @@ func (m packet) events() []Event {
 		}
 		id := strings.TrimSuffix(strings.TrimPrefix(m.Resource, "devices/"), "/states")
 		out = append(out, deviceMode{ID: id, Mode: s.ActiveMode})
+	case m.Resource == "siren" && m.From != "":
+		var p properties
+		if json.Unmarshal(m.Properties, &p) != nil || p.SirenState == nil {
+			return nil
+		}
+		out = append(out, Siren{ID: m.From, On: *p.SirenState == "on"})
 	case m.Resource == "mediaUploadNotification" && m.ContentURL != "":
 		out = append(out, recordingAdded(m.DeviceID, m.ContentURL, m.ThumbnailURL))
 	}

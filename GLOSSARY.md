@@ -20,6 +20,12 @@ _Avoid_: hub, gateway
 A base station or a camera of the account. Arlo's device list also holds
 pseudo devices (a base's siren) that are not Devices.
 
+**Siren**:
+A base station's own siren, sounded through Arlo's cloud for a set duration
+after which the base stops it alone: the only stop if the network is down.
+Arlo's device list shows it as a pseudo device under the base's id; go-arlo
+addresses it by the base station's id.
+
 **Location**:
 Arlo's grouping of base stations that carries the alarm Mode. The account's
 Location is the one holding its base stations, its own or shared with it.
