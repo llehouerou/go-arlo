@@ -225,10 +225,10 @@ func (f *fakeArlo) serveAPI(w http.ResponseWriter, r *http.Request, body map[str
 				f.t.Errorf("siren %v", body)
 			}
 			switch f.siren {
-			case "": // pyaarlo's base.py reads sirenState from the answer
-				f.push(fmt.Sprintf(`{"action":"is","from":"B","to":"U1_web","transId":%q,"resource":"siren","properties":%s}`, body["transId"], props))
-			case "refuse":
-				f.push(fmt.Sprintf(`{"action":"error","from":"B","to":"U1_web","transId":%q,"resource":"siren","error":{"code":1}}`, body["transId"]))
+			case "": // as a VMB4000 answers
+				f.push(fmt.Sprintf(`{"action":"is","from":"B","to":"U1_web","transId":%q,"resource":"siren/B","properties":%s}`, body["transId"], props))
+			case "refuse": // a guess: no refusal seen yet
+				f.push(fmt.Sprintf(`{"action":"error","from":"B","to":"U1_web","transId":%q,"resource":"siren/B","error":{"code":1}}`, body["transId"]))
 			}
 		default:
 			f.t.Errorf("notify %v", body)

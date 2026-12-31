@@ -247,7 +247,6 @@ func (p properties) events(id string) []Event {
 type packet struct {
 	Action     string          `json:"action"`
 	Resource   string          `json:"resource"`
-	From       string          `json:"from"`
 	TransID    string          `json:"transId"` // a request's, echoed by its answer
 	Error      json.RawMessage `json:"error"`
 	States     json.RawMessage `json:"states"`
@@ -264,7 +263,7 @@ type packet struct {
 // "devices"), cameras push changes as they happen (resource
 // "cameras/<id>") and a mode change shows as every device's
 // "devices/<id>/states" with its activeMode. A base reports its siren as
-// resource "siren" (pyaarlo's base.py). A new recording comes as a
+// "siren/<id>", on, then off once its duration ends. A new recording comes as a
 // "mediaUploadNotification" with its content URL. Packets of an unexpected
 // shape yield nothing.
 func (m packet) events() []Event {
@@ -296,12 +295,12 @@ func (m packet) events() []Event {
 		}
 		id := strings.TrimSuffix(strings.TrimPrefix(m.Resource, "devices/"), "/states")
 		out = append(out, deviceMode{ID: id, Mode: s.ActiveMode})
-	case m.Resource == "siren" && m.From != "":
+	case strings.HasPrefix(m.Resource, "siren/"):
 		var p properties
 		if json.Unmarshal(m.Properties, &p) != nil || p.SirenState == nil {
 			return nil
 		}
-		out = append(out, Siren{ID: m.From, On: *p.SirenState == "on"})
+		out = append(out, Siren{ID: strings.TrimPrefix(m.Resource, "siren/"), On: *p.SirenState == "on"})
 	case m.Resource == "mediaUploadNotification" && m.ContentURL != "":
 		out = append(out, recordingAdded(m.DeviceID, m.ContentURL, m.ThumbnailURL))
 	}

@@ -83,10 +83,15 @@ func TestStreamReceived(t *testing.T) {
 		{"camera on in get devices", `{"action":"is","resource":"devices","from":"B","devices":{"C1":{"properties":{"privacyActive":"False"}}}}`,
 			[]string{"state C1 connected=- battery=- on=true"}},
 		{"snapshot started", `{"action":"is","from":"B","properties":{"activityState":"fullFrameSnapshot"},"resource":"cameras/C1"}`, nil},
-		// sirenState as pyaarlo's base.py reads it; not yet seen live.
-		{"siren", `{"action":"is","from":"B","properties":{"sirenState":"on","duration":30,"volume":3,"pattern":"alarm"},"resource":"siren"}`,
+		// Real VMB4000 packets around a 5 s SirenOn: the answer, then the
+		// base's own reports as it starts and, 5 s later, stops.
+		{"siren answer", `{"action":"is","from":"B","properties":{"duration":5,"pattern":"alarm","sirenState":"on","volume":1},"resource":"siren/B","to":"U_web","transId":"web!x"}`,
 			[]string{"siren B true"}},
-		{"siren without state", `{"action":"is","from":"B","properties":{},"resource":"siren"}`, nil},
+		{"siren on", `{"action":"is","from":"B","properties":{"duration":5,"sirenState":"on","sirenTrigger":"manual","timestamp":1798705506076},"resource":"siren/B","transId":"B!1"}`,
+			[]string{"siren B true"}},
+		{"siren off", `{"action":"is","from":"B","properties":{"duration":5,"sirenState":"off","sirenTrigger":"manual","timestamp":1798705506076},"resource":"siren/B","transId":"B!2"}`,
+			[]string{"siren B false"}},
+		{"siren without state", `{"action":"is","from":"B","properties":{},"resource":"siren/B"}`, nil},
 		{"siren in get devices", `{"action":"is","resource":"devices","from":"B","devices":{"B":{"properties":{"sirenState":"off"}}}}`,
 			[]string{"siren B false"}},
 	}

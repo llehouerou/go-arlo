@@ -376,6 +376,32 @@ account; the `logout` pyaarlo warns about must come from something else.
 - The first login after the change fell to the email 2FA (error 9261) on
   the dev account, the next one did not: the trust likely covers the user
   agent. Expect one email 2FA after changing it.
+
+## Base siren (2026-12-31, dev machine, owner at home and warned)
+
+One `arlo siren <base id> on -duration 5s -volume 1` from the dev account
+(its trust had lapsed since October: one email 2FA first):
+
+- **A granted-access account may sound the siren.** Notify sent at
+  12:25:03; Arlo answered `{success: true}` at once.
+- The base's answer came 3 s later on `d/<xCloudId>/out/siren/<baseId>/is`:
+  `action: is`, resource **`siren/<baseId>`** (not `siren` as in pyaarlo),
+  `to: <userId>_web`, our `transId`, and `properties` echoing the request
+  (`sirenState: on, duration: 5, volume: 1, pattern: alarm`).
+- With it, the base's own report: same resource, its own `transId`, no
+  `to`, `properties: {sirenState: on, duration: 5, sirenTrigger: manual,
+  timestamp: <ms>}`.
+- **At the end of the duration**, 5 s after the start, the base reports
+  `sirenState: off` the same way (same `sirenTrigger` and `timestamp`):
+  `Siren` off comes without an off command.
+- Every packet came twice, the answer included (see "Repeated packets").
+- The `get devices` answer just before the test carries no `sirenState`
+  for the base, nor does the subscription answer: the siren's state is
+  unknown until the base reports it. Not checked while it sounds.
+- Not seen: a refusal (the code treats any answer other than `is` without
+  `error` as one), the bounds on duration and volume, `SirenOff`, a siren
+  set off from the Arlo app (`sirenTrigger` other than `manual`?).
+
 ## Not yet in go-arlo (roadmap, 2026-09-30)
 
 What pyaarlo does that go-arlo does not, ranked by use for a home automation
@@ -388,7 +414,7 @@ flood/spotlights (no such hardware here).
    (`idle`, `alertStreamActive`, `userStreamActive`), `audioDetected` (a
    second trigger), `privacyActive` / `cameraOff`, `swVersion` /
    `updateAvailable` (base too). Only `DeviceState` needs more fields.
-2. ~~**Base siren**~~: in code 2026-12-31, `SirenOn(ctx, baseID, d,
+2. ~~**Base siren**~~: done 2026-12-31, `SirenOn(ctx, baseID, d,
    volume)`, `SirenOff` and the `Siren` event (`base.py` `siren_on`,
    `siren_off`): notify `{action: set, resource: siren, publishResponse:
    true, properties: {sirenState: on|off, duration (s), volume (1-8),
@@ -401,14 +427,9 @@ flood/spotlights (no such hardware here).
    the wait fails when the connection ends. The duration is required, at
    most 5 min (pyaarlo's default): the stop goes through the cloud, so the
    duration alone stops the siren when the network is down. `Siren` comes
-   from `siren` packets with `sirenState` (pyaarlo reads them), and from a
-   `sirenState` in the base's entry of `get devices`, absent from the
-   captures so far. Not yet run on the real base; `arlo siren <base id> on
-   -duration 5s -volume 1` must check: whether a granted-access account may
-   sound it, the answer's shape (`action`, `transId`, `sirenState`) and the
-   shape of a refusal, what the base publishes when the duration ends (no
-   `Siren` off may come), whether `get devices` or the subscription answer
-   then carry `sirenState`, and the actual duration and volume bounds.
+   from `siren/<baseId>` packets with `sirenState`, and from a
+   `sirenState` in the base's entry of `get devices`, never seen. See
+   "Base siren" for the first run.
 3. ~~**New recording events**~~: done 2026-10-06, `RecordingAdded` (see
    "New recordings").
 4. ~~**Camera on/off**~~: in code 2026-10-06, `SetCameraOn` and
