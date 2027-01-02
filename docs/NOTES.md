@@ -302,11 +302,15 @@ account; the `logout` pyaarlo warns about must come from something else.
   from the device list it reads on each connection and token renewal
   (under 2 h apart, far within the 24 h), and takes the snapshot URL from
   `SnapshotReady`. Since 2027-01-02 it also takes the image URL from both
-  `mediaUploadNotification`s of a recording (`presignedLastImageUrl`, else
-  `presignedThumbnailUrl`; see "New recordings"): before, a tile kept the
-  previous recording's picture until the next connection. A picture
-  uploaded after a live stream is announced by nothing: it waits for the
-  next device list.
+  `mediaUploadNotification`s of a recording (`presignedThumbnailUrl`, else
+  `presignedLastImageUrl`; see "New recordings"): before, a tile kept the
+  previous recording's picture until the next connection. The first notice
+  sets the camera's fixed `lastImage.jpg`, the second, about a second
+  later, the recording's `_thumb.jpg`, read fresh on receipt. Whether a
+  recording rewrites `lastImage.jpg` has not been checked (no
+  `Last-Modified` of it was captured), hence the thumbnail first. Whether
+  a notice announces the picture uploaded after a live stream has not been
+  observed either way; without one, it waits for the next device list.
 
 ## Live view limits (2026-10-06, dev machine, camera B)
 

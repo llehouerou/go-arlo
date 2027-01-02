@@ -132,10 +132,12 @@ func (s *stream) received(payload []byte) ([]Event, error) {
 			ch <- nil
 		}
 	}
-	// Both notices of a recording carry the camera's new last image; the
-	// first yields no event.
+	// A recording's notices update the camera's image: the first (no event)
+	// with its last image, the second with the recording's own thumbnail,
+	// seen fresh on receipt. Whether a recording rewrites the last image
+	// object is not known.
 	if msg.Resource == "mediaUploadNotification" {
-		if u := cmp.Or(msg.LastImageURL, msg.ThumbnailURL); u != "" {
+		if u := cmp.Or(msg.ThumbnailURL, msg.LastImageURL); u != "" {
 			if li, known := s.images[msg.DeviceID]; known {
 				li.Image = u
 				s.images[msg.DeviceID] = li

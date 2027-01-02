@@ -116,7 +116,8 @@ func TestStreamReceived(t *testing.T) {
 }
 
 // A recording's notices update the camera's last image, the first one
-// without an event; the snapshot stays.
+// without an event, the second with the recording's thumbnail; the
+// snapshot stays.
 func TestStreamLastImageFromRecording(t *testing.T) {
 	const kept = "https://h/O/C1/kept.jpg"
 	cases := []struct {
@@ -124,11 +125,11 @@ func TestStreamLastImageFromRecording(t *testing.T) {
 		want       string // C1's Image after the packet
 		wantEvents int
 	}{
-		{"first notice", `{"deviceId":"C1","presignedLastImageUrl":"https://h/O/C1/lastImage.jpg?s=1","resource":"mediaUploadNotification"}`,
+		{"first notice: last image", `{"deviceId":"C1","presignedLastImageUrl":"https://h/O/C1/lastImage.jpg?s=1","resource":"mediaUploadNotification"}`,
 			"https://h/O/C1/lastImage.jpg?s=1", 0},
-		{"second notice", `{"deviceId":"C1","presignedContentUrl":"https://h/O/C1/recordings/1.mp4?s=2","presignedLastImageUrl":"https://h/O/C1/lastImage.jpg?s=2","presignedThumbnailUrl":"https://h/O/C1/recordings/1_thumb.jpg?s=2","recordingStopped":true,"resource":"mediaUploadNotification"}`,
-			"https://h/O/C1/lastImage.jpg?s=2", 1},
-		{"thumbnail fallback", `{"deviceId":"C1","presignedContentUrl":"https://h/O/C1/recordings/1.mp4?s=3","presignedThumbnailUrl":"https://h/O/C1/recordings/1_thumb.jpg?s=3","resource":"mediaUploadNotification"}`,
+		{"second notice: thumbnail first", `{"deviceId":"C1","presignedContentUrl":"https://h/O/C1/recordings/1.mp4?s=2","presignedLastImageUrl":"https://h/O/C1/lastImage.jpg?s=2","presignedThumbnailUrl":"https://h/O/C1/recordings/1_thumb.jpg?s=2","recordingStopped":true,"resource":"mediaUploadNotification"}`,
+			"https://h/O/C1/recordings/1_thumb.jpg?s=2", 1},
+		{"thumbnail only", `{"deviceId":"C1","presignedContentUrl":"https://h/O/C1/recordings/1.mp4?s=3","presignedThumbnailUrl":"https://h/O/C1/recordings/1_thumb.jpg?s=3","resource":"mediaUploadNotification"}`,
 			"https://h/O/C1/recordings/1_thumb.jpg?s=3", 1},
 		{"no URL", `{"deviceId":"C1","presignedLastImageUrl":"","resource":"mediaUploadNotification"}`, kept, 0},
 		{"unknown camera", `{"deviceId":"C9","presignedLastImageUrl":"https://h/O/C9/lastImage.jpg","resource":"mediaUploadNotification"}`, kept, 0},
