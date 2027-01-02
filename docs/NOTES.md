@@ -301,7 +301,12 @@ account; the `logout` pyaarlo warns about must come from something else.
 - `LastImages` answers from memory since 2026-10-06: `Run` keeps both URLs
   from the device list it reads on each connection and token renewal
   (under 2 h apart, far within the 24 h), and takes the snapshot URL from
-  `SnapshotReady`.
+  `SnapshotReady`. Since 2027-01-02 it also takes the image URL from both
+  `mediaUploadNotification`s of a recording (`presignedLastImageUrl`, else
+  `presignedThumbnailUrl`; see "New recordings"): before, a tile kept the
+  previous recording's picture until the next connection. A picture
+  uploaded after a live stream is announced by nothing: it waits for the
+  next device list.
 
 ## Live view limits (2026-10-06, dev machine, camera B)
 

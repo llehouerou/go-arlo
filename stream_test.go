@@ -115,6 +115,39 @@ func TestStreamReceived(t *testing.T) {
 	}
 }
 
+// A recording's notices update the camera's last image, the first one
+// without an event; the snapshot stays.
+func TestStreamLastImageFromRecording(t *testing.T) {
+	const kept = "https://h/O/C1/kept.jpg"
+	cases := []struct {
+		name, raw  string
+		want       string // C1's Image after the packet
+		wantEvents int
+	}{
+		{"first notice", `{"deviceId":"C1","presignedLastImageUrl":"https://h/O/C1/lastImage.jpg?s=1","resource":"mediaUploadNotification"}`,
+			"https://h/O/C1/lastImage.jpg?s=1", 0},
+		{"second notice", `{"deviceId":"C1","presignedContentUrl":"https://h/O/C1/recordings/1.mp4?s=2","presignedLastImageUrl":"https://h/O/C1/lastImage.jpg?s=2","presignedThumbnailUrl":"https://h/O/C1/recordings/1_thumb.jpg?s=2","recordingStopped":true,"resource":"mediaUploadNotification"}`,
+			"https://h/O/C1/lastImage.jpg?s=2", 1},
+		{"thumbnail fallback", `{"deviceId":"C1","presignedContentUrl":"https://h/O/C1/recordings/1.mp4?s=3","presignedThumbnailUrl":"https://h/O/C1/recordings/1_thumb.jpg?s=3","resource":"mediaUploadNotification"}`,
+			"https://h/O/C1/recordings/1_thumb.jpg?s=3", 1},
+		{"no URL", `{"deviceId":"C1","presignedLastImageUrl":"","resource":"mediaUploadNotification"}`, kept, 0},
+		{"unknown camera", `{"deviceId":"C9","presignedLastImageUrl":"https://h/O/C9/lastImage.jpg","resource":"mediaUploadNotification"}`, kept, 0},
+	}
+	for _, tc := range cases {
+		st := testStream(t)
+		st.images["C1"] = LastImages{Image: kept, Snapshot: "https://h/O/C1/snap.jpg"}
+		es, err := st.received([]byte(tc.raw))
+		if err != nil || len(es) != tc.wantEvents {
+			t.Errorf("%s: events %q, %v", tc.name, describeAll(es), err)
+		}
+		if li := st.images["C1"]; li != (LastImages{Image: tc.want, Snapshot: "https://h/O/C1/snap.jpg"}) {
+			t.Errorf("%s: %+v, want image %s", tc.name, li, tc.want)
+		}
+		if _, ok := st.images["C9"]; ok {
+			t.Errorf("%s: unknown camera kept", tc.name)
+		}
+	}
+}
 func describeAll(es []Event) []string {
 	var out []string
 	for _, e := range es {

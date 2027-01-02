@@ -1,6 +1,7 @@
 package arlo
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -131,6 +132,16 @@ func (s *stream) received(payload []byte) ([]Event, error) {
 			ch <- nil
 		}
 	}
+	// Both notices of a recording carry the camera's new last image; the
+	// first yields no event.
+	if msg.Resource == "mediaUploadNotification" {
+		if u := cmp.Or(msg.LastImageURL, msg.ThumbnailURL); u != "" {
+			if li, known := s.images[msg.DeviceID]; known {
+				li.Image = u
+				s.images[msg.DeviceID] = li
+			}
+		}
+	}
 	var out []Event
 	for _, e := range msg.events() {
 		if dm, ok := e.(deviceMode); ok {
@@ -256,6 +267,7 @@ type packet struct {
 	DeviceID     string `json:"deviceId"`
 	ContentURL   string `json:"presignedContentUrl"`
 	ThumbnailURL string `json:"presignedThumbnailUrl"`
+	LastImageURL string `json:"presignedLastImageUrl"`
 }
 
 // events turns a packet into events. See pyaarlo's docs/packets.md: a base

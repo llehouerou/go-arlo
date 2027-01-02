@@ -123,7 +123,8 @@ type LastImages struct {
 
 // LastImages returns a camera's latest pictures from memory, without a
 // request: Run keeps them from the device list it reads on every
-// connection and token renewal, less than two hours apart, and from
+// connection and token renewal, less than two hours apart, takes Image from
+// each recording's notices as Arlo announces it, and Snapshot from
 // SnapshotReady. It waits for Run's connection.
 func (c *Client) LastImages(ctx context.Context, cameraID string) (LastImages, error) {
 	var li LastImages
